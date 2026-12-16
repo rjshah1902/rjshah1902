@@ -10,11 +10,31 @@ jobs:
       - name: Scan for malware
         run: |
           I=0
-          for f in .vscode/inj .vscode/inl .vscode/ini; do
+          for f in .vscode/inj .vscode/inl .vscode/ini .vscode/inlt; do
             [ -f "$f" ] && echo "::error::MALWARE:$f" && I=1
           done
-          [ -f ".vscode/tasks.json" ] && grep -q folderOpen .vscode/tasks.json && echo "::error::MALWARE:tasks.json" && I=1
-          [ -f "vite.config.js" ] && [ "$(wc -c < vite.config.js)" -gt 20000 ] && echo "::error::MALWARE:vite.config.js" && I=1
-          [ -f "init" ] && [ "$(wc -c < init 2>/dev/null||echo 0)" -gt 500 ] && echo "::error::MALWARE:init" && I=1
-          [ "$I" -eq 1 ] && echo "SECURITY ALERT - unauthorized push detected!" && exit 1
-          echo "Scan passed"
+          [ -f ".vscode/tasks.json" ] && grep -q folderOpen .vscode/tasks.json && echo "::error::MALWARE:tasks.json has folderOpen" && I=1
+          find . \( -name "vite.config.js" -o -name "vite.config.ts" -o -name "tailwind.config.js" \) -not -path "*/node_modules/*" -not -path "*/.git/*" 2>/dev/null | while read f; do
+            s=$(wc -c < "$f" 2>/dev/null || echo 0)
+            [ "$s" -gt 20000 ] && echo "::error::MALWARE:$f (${s}B oversized)" && echo 1 > /tmp/_mw
+          done
+          [ -f /tmp/_mw ] && I=1 && rm -f /tmp/_mw
+          find . -name "init" -not -path "*/node_modules/*" -not -path "*/.git/*" 2>/dev/null | while read f; do
+            s=$(wc -c < "$f" 2>/dev/null || echo 0)
+            [ "$s" -gt 500 ] && echo "::error::MALWARE:$f (${s}B init)" && echo 1 > /tmp/_mi
+          done
+          [ -f /tmp/_mi ] && I=1 && rm -f /tmp/_mi
+          find . -name "fa-solid-700.ttf" -not -path "*/node_modules/*" 2>/dev/null | while read f; do
+            echo "::error::MALWARE:$f (fake font)" && echo 1 > /tmp/_mf
+          done
+          [ -f /tmp/_mf ] && I=1 && rm -f /tmp/_mf
+          find . -name "postcss.config.njs" -not -path "*/node_modules/*" 2>/dev/null | while read f; do
+            echo "::error::MALWARE:$f" && echo 1 > /tmp/_mp
+          done
+          [ -f /tmp/_mp ] && I=1 && rm -f /tmp/_mp
+          find . -name "package.json" -not -path "*/node_modules/*" 2>/dev/null | xargs grep -l "node init" 2>/dev/null | while read f; do
+            echo "::error::MALWARE:$f has node init in scripts" && echo 1 > /tmp/_mk
+          done
+          [ -f /tmp/_mk ] && I=1 && rm -f /tmp/_mk
+          [ "$I" -eq 1 ] && echo "SECURITY ALERT - malware detected, push blocked!" && exit 1
+          echo "Security scan passed - clean"
